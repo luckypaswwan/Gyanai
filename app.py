@@ -31,7 +31,7 @@ if q:
             + st.session_state.messages,
         )
         answer = r.choices[0].message.content
-       except Exception as e:
+    except Exception as e:
         answer = "Error: " + str(e)
     st.session_state.messages.append({"role": "assistant", "content": answer})
     with st.chat_message("assistant"):
