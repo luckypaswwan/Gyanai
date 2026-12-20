@@ -1,7 +1,12 @@
 import streamlit as st
 from groq import Groq
 
-MODEL = "llama-3.3-70b-versatile"
+MODELS = [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "llama-3.1-8b-instant",
+]
+
 SYSTEM_PROMPT = (
     "Your name is Gyan AI. You are a helpful AI assistant for students and parents. "
     "Help with studies, writing, coding and school work. "
@@ -20,19 +25,30 @@ for m in st.session_state.messages:
         st.markdown(m["content"])
 
 q = st.chat_input("अपना सवाल यहाँ लिखें")
+
 if q:
     st.session_state.messages.append({"role": "user", "content": q})
     with st.chat_message("user"):
         st.markdown(q)
-    try:
-        r = client.chat.completions.create(
-            model=MODEL,
-            messages=[{"role": "system", "content": SYSTEM_PROMPT}]
-            + st.session_state.messages,
-        )
-        answer = r.choices[0].message.content
-    except Exception as e:
-        answer = "Error: " + str(e)
+
+    full = [{"role": "system", "content": SYSTEM_PROMPT}]
+    full = full + st.session_state.messages
+
+    answer = ""
+    errors = ""
+
+    for model in MODELS:
+        try:
+            r = client.chat.completions.create(model=model, messages=full)
+            answer = r.choices[0].message.content
+            break
+        except Exception as e:
+            errors = errors + model + " -> " + str(e) + "\n\n"
+
+    if answer == "":
+        answer = "AI जवाब नहीं दे पाया।\n\n" + errors
+
     st.session_state.messages.append({"role": "assistant", "content": answer})
     with st.chat_message("assistant"):
         st.markdown(answer)
+
