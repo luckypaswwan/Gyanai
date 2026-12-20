@@ -31,8 +31,8 @@ if q:
             + st.session_state.messages,
         )
         answer = r.choices[0].message.content
-    except Exception:
-        answer = "अभी AI व्यस्त है, कृपया थोड़ी देर बाद कोशिश करें।"
+       except Exception as e:
+        answer = "Error: " + str(e)
     st.session_state.messages.append({"role": "assistant", "content": answer})
     with st.chat_message("assistant"):
         st.markdown(answer)
