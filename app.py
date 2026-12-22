@@ -1,14 +1,14 @@
 """
-Gyan AI - a Hindi + English AI assistant built with Streamlit and Groq.
+Gyan AI - an AI assistant built with Streamlit and Groq.
 Made by Lucky Paswan.
 
 What it can do
-  * Chat in Hindi, English or Hinglish (it answers in the language you use)
+  * Chat in clear English (and Hindi or any language when you ask)
   * Read photos, screenshots, PDF, Word, PowerPoint, Excel, CSV, code and audio files
   * Understand your voice, read answers aloud, make photos, write code
   * Download answers as Word files and code as code files
 
-To change the name, models or suggestion buttons, edit only the SETTINGS block below.
+To change the name, greeting, models or suggestion buttons, edit only the SETTINGS block below.
 """
 import base64
 import datetime
@@ -21,17 +21,32 @@ from groq import Groq
 
 # =============================== SETTINGS ===============================
 APP_NAME = "Gyan AI"
-TAGLINE = "पढ़ाई, लिखाई, कोडिंग और रोज़ के सवाल  |  Study, write, code and more"
+GREETING = "Namaste! How can I help you?"
+GREETING_NAMED = "Namaste, {name}! How can I help you?"   # used after login
+
+# Login with Google (needs the [auth] secrets, see the guide). Without them the app
+# simply works for everyone and no login button is shown.
+# True = people must log in before they can chat.
+REQUIRE_LOGIN = False
 MADE_BY = "Made by Lucky Paswan"
 
-# Models are tried in this order. If one fails, the next one is used.
-TEXT_MODELS = [
-    "openai/gpt-oss-120b",
-    "openai/gpt-oss-20b",
-    "qwen/qwen3.8-27b",
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
+# True  = always answer in English (other languages only when you ask for them).
+# False = answer in the same language the user writes in (English if unsure).
+ALWAYS_ENGLISH = True
+
+# Show the four suggestion buttons on the first screen.
+SHOW_SUGGESTIONS = True
+SUGGESTIONS = [
+    "Explain photosynthesis to a class 8 student",
+    "Write a leave application for my school",
+    "Teach me how to build a calculator in Python",
+    "What is in the news today?",
 ]
+
+# Models are tried in this order. If one fails, the next one is used.
+# The quick model goes first for normal chat; the stronger one goes first for coding.
+TEXT_MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"]
+CODE_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
 SEARCH_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]   # can search the internet
 VISION_MODELS = ["qwen/qwen3.8-27b"]                            # can look at photos
 VOICE_MODELS = ["whisper-large-v3-turbo", "whisper-large-v3"]   # voice and audio to text
@@ -45,6 +60,8 @@ MAX_DOC_CHARS = 15000           # text read from files in one message
 MAX_SPEAK_CHARS = 1500          # how much of a reply is read aloud
 MAX_AUDIO_BYTES = 24 * 1024 * 1024
 MAX_GENERATED = 10              # photos that can be made in one chat
+CHAT_MAX_TOKENS = 2048          # longest normal answer (smaller = faster, fewer limit errors)
+CODE_MAX_TOKENS = 6000          # longest answer in coding mode
 
 IMAGE_TYPES = ("png", "jpg", "jpeg", "webp", "gif", "bmp")
 AUDIO_TYPES = ("mp3", "wav", "m4a", "ogg")
@@ -54,28 +71,22 @@ FILE_TYPES = list(IMAGE_TYPES) + list(AUDIO_TYPES) + [
 ]
 
 FRESH_WORDS = [
+    "news", "latest", "today", "price", "score", "weather", "current", "2026", "2027",
     "आज", "ताज़ा", "ताजा", "खबर", "समाचार", "कीमत", "भाव", "स्कोर", "मौसम",
-    "news", "latest", "today", "price", "score", "weather", "2026", "2027",
 ]
-SUGGESTIONS = [
-    "कक्षा 8 के बच्चे को प्रकाश संश्लेषण आसान भाषा में समझाओ",
-    "Write a leave application for my school",
-    "Python में आसान calculator बनाना सिखाओ",
-    "What is in the news today?",
-]
-VOICE_LANGUAGES = {"अपने आप पहचानें / Auto": None, "हिंदी": "hi", "English": "en"}
+VOICE_LANGUAGES = {"Auto-detect": None, "English": "en", "Hindi": "hi"}
 
-CHAT_MODE = "💬 सामान्य चैट / Chat"
-CODE_MODE = "💻 कोडिंग / Coding"
-STUDY_MODE = "📚 पढ़ाई / Study"
-WRITE_MODE = "✍️ लेखन / Writing"
-IMAGE_MODE = "🎨 फ़ोटो बनाना / Make a photo"
+CHAT_MODE = "💬 Chat"
+CODE_MODE = "💻 Coding"
+STUDY_MODE = "📚 Study"
+WRITE_MODE = "✍️ Writing"
+IMAGE_MODE = "🎨 Make a photo"
 MODE_NOTES = {
     CHAT_MODE: "",
     CODE_MODE: (
         "Coding mode: when asked for a program, write complete, working, correctly indented code "
         "in ONE code block with the language name. Prefer Python unless the user asks for another language. "
-        "Add short comments in the user's language. Never shorten the code with '...' or placeholders. "
+        "Add short comments. Never shorten the code with '...' or placeholders. "
         "After the code, explain in a few simple lines what it does and how to run it."
     ),
     STUDY_MODE: (
@@ -84,7 +95,7 @@ MODE_NOTES = {
     ),
     WRITE_MODE: (
         "Writing mode: write ready-to-use letters, applications, essays, speeches or posts. "
-        "If an important detail such as name, date or class is missing, use a clear placeholder like [नाम]."
+        "If an important detail such as name, date or class is missing, use a clear placeholder like [Name]."
     ),
     IMAGE_MODE: "",
 }
@@ -97,13 +108,22 @@ DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 def system_prompt(extra=""):
     """The instructions that tell the AI who it is and how to behave."""
     today = datetime.datetime.now(IST).strftime("%d %B %Y, %A")
+    if ALWAYS_ENGLISH:
+        language = (
+            "Always reply in clear, simple English, even if the user writes in Hindi or Hinglish. "
+            "Use another language only if the user clearly asks for it or asks for a translation. "
+        )
+    else:
+        language = (
+            "Reply in the same language the user writes in (Hindi, English or Hinglish). "
+            "If you are unsure, use clear, simple English. If the user asks for another language "
+            "or for a translation, do that. "
+        )
     return (
         "Your name is Gyan AI. You are a friendly, helpful AI assistant for students, parents and everyone. "
         "This Gyan AI app was made by Lucky Paswan. If someone asks who made this app, say so. "
         "Help with studies, writing, coding, school work and everyday questions. "
-        "Always reply in the same language the user writes in: Hindi (Devanagari) gets simple Hindi, "
-        "English gets clear simple English, and Hinglish (Hindi in English letters) gets Hinglish. "
-        "If the user asks for another language or for a translation, do that. When unsure, use simple Hindi. "
+        + language +
         "Keep answers clear and well organised. "
         "The user may attach photos, screenshots, documents and audio. Their content is given to you. "
         "Describe, explain, summarise, read the text in them or solve the questions in them. "
@@ -135,7 +155,7 @@ def read_pdf(data):
     for i, page in enumerate(reader.pages, 1):
         t = page.extract_text() or ""
         if t.strip():
-            parts.append("--- पेज " + str(i) + " ---\n" + t)
+            parts.append("--- Page " + str(i) + " ---\n" + t)
             total += len(t)
         if total > MAX_DOC_CHARS * 2:
             break
@@ -178,7 +198,7 @@ def read_pptx(data):
             if getattr(shape, "has_text_frame", False) and shape.has_text_frame:
                 if shape.text_frame.text.strip():
                     texts.append(shape.text_frame.text)
-        out.append("--- स्लाइड " + str(i) + " ---\n" + "\n".join(texts))
+        out.append("--- Slide " + str(i) + " ---\n" + "\n".join(texts))
     return "\n\n".join(out)
 
 
@@ -195,7 +215,7 @@ def read_table(data, name):
     out = []
     for sheet, df in frames.items():
         out.append(
-            "--- शीट: " + str(sheet) + " (" + str(len(df)) + " पंक्तियाँ, पहली 200 दिखाई गईं) ---\n"
+            "--- Sheet: " + str(sheet) + " (" + str(len(df)) + " rows, first 200 shown) ---\n"
             + df.head(200).to_csv(index=False)
         )
     return "\n\n".join(out)
@@ -239,17 +259,17 @@ def process_files(files):
                 if len(images) < MAX_IMAGES:
                     images.append(prep_image(data))
                 else:
-                    notes.append(name + ": एक बार में सिर्फ़ " + str(MAX_IMAGES) + " फ़ोटो पढ़ी जा सकती हैं।")
+                    notes.append(name + ": only " + str(MAX_IMAGES) + " photos can be read at a time.")
                 continue
             if lower.endswith(tuple("." + t for t in AUDIO_TYPES)):
                 if len(data) > MAX_AUDIO_BYTES:
-                    notes.append(name + ": ऑडियो फ़ाइल बहुत बड़ी है (24 MB से कम चाहिए)।")
+                    notes.append(name + ": the audio file is too big (it must be under 24 MB).")
                     continue
                 text, err = transcribe(data, None, name)
                 if not text:
-                    notes.append(name + ": ऑडियो समझ नहीं आया। " + err[:80])
+                    notes.append(name + ": could not understand the audio. " + err[:80])
                     continue
-                name = name + " (ऑडियो का लिखित रूप)"
+                name = name + " (audio transcript)"
             else:
                 text = read_file(name, data)
             if not text.strip() and lower.endswith(".pdf"):
@@ -258,23 +278,23 @@ def process_files(files):
                 pages = pdf_to_images(data, slots) if slots > 0 else []
                 if pages:
                     images.extend(pages)
-                    notes.append(name + ": स्कैन किया हुआ PDF था, इसलिए पहले " + str(len(pages)) + " पेज फ़ोटो की तरह पढ़े गए।")
+                    notes.append(name + ": this is a scanned PDF, so the first " + str(len(pages)) + " page(s) were read like photos.")
                 else:
-                    notes.append(name + ": स्कैन किया हुआ PDF है, पर अब और फ़ोटो पढ़ने की जगह नहीं बची।")
+                    notes.append(name + ": this is a scanned PDF and there is no room left to read more photos.")
                 continue
             if not text.strip():
-                notes.append(name + ": इसमें पढ़ने लायक लिखा हुआ नहीं मिला।")
+                notes.append(name + ": no readable text was found in it.")
                 continue
             if budget <= 0:
-                notes.append(name + ": बहुत ज़्यादा फ़ाइलें थीं, यह नहीं पढ़ी गई।")
+                notes.append(name + ": too many files, so this one was not read.")
                 continue
             if len(text) > budget:
                 text = text[:budget]
-                notes.append(name + ": फ़ाइल बड़ी थी, सिर्फ़ शुरुआती हिस्सा पढ़ा गया।")
+                notes.append(name + ": the file was large, so only the first part was read.")
             budget -= len(text)
             docs.append((name, text))
         except Exception as e:
-            notes.append(name + ": फ़ाइल नहीं खुल पाई (" + str(e)[:80] + ")")
+            notes.append(name + ": could not open this file (" + str(e)[:80] + ")")
     return images, docs, notes
 
 
@@ -309,7 +329,7 @@ def make_speech(text):
 
         t = speech_text(text)
         if not t:
-            return None, "बोलने लायक कुछ नहीं मिला।"
+            return None, "Nothing to read aloud."
         hindi = sum(1 for ch in t if "\u0900" <= ch <= "\u097f")
         lang = "hi" if hindi > len(t) * 0.2 else "en"
         buf = io.BytesIO()
@@ -361,6 +381,7 @@ def add_to_doc(doc, text):
         i += 1
 
 
+@st.cache_data(show_spinner=False)
 def reply_to_docx(text):
     from docx import Document
 
@@ -373,16 +394,16 @@ def reply_to_docx(text):
     return buf.getvalue()
 
 
-def chat_to_docx(messages):
+@st.cache_data(show_spinner=False)
+def chat_to_docx(pairs):
+    """pairs is a tuple of (role, text)."""
     from docx import Document
 
     doc = Document()
     doc.add_heading(APP_NAME + " - Chat", 1)
-    for m in messages:
-        if m.get("error"):
-            continue
-        doc.add_heading("You" if m["role"] == "user" else APP_NAME, 3)
-        add_to_doc(doc, m["text"])
+    for role, body in pairs:
+        doc.add_heading("You" if role == "user" else APP_NAME, 3)
+        add_to_doc(doc, body)
     doc.add_paragraph(MADE_BY)
     buf = io.BytesIO()
     doc.save(buf)
@@ -402,12 +423,12 @@ def clean(text):
 def build_messages(history, extra=""):
     """Turn the saved chat into the list of messages the AI model expects."""
     msgs = [{"role": "system", "content": system_prompt(extra)}]
-    recent = [m for m in history[-14:] if not m.get("error")]
+    recent = [m for m in history[-10:] if not m.get("error")]
     last_img = -1
     for i, m in enumerate(recent):
         if m.get("images"):
             last_img = i
-    doc_idx = [i for i, m in enumerate(recent) if m.get("docs")][-2:]
+    doc_idx = [i for i, m in enumerate(recent) if m.get("docs")][-1:]
 
     for i, m in enumerate(recent):
         if m["role"] == "assistant":
@@ -449,8 +470,9 @@ def usable(wanted):
     return found or wanted
 
 
-def ask(history, wants_search, extra="", effort="low", max_tokens=4096):
-    """Ask the AI. Tries each model in turn. Returns (answer or None, list of errors)."""
+def ask(history, wants_search, extra="", effort="low", max_tokens=2048, models=None):
+    """Ask the AI (whole answer at once). Tries each model in turn.
+    Returns (answer or None, list of errors)."""
     msgs, use_vision = build_messages(history, extra)
     attempts = []
     if use_vision:
@@ -458,7 +480,7 @@ def ask(history, wants_search, extra="", effort="low", max_tokens=4096):
     else:
         if wants_search:
             attempts += [(m, True) for m in usable(SEARCH_MODELS)]
-        attempts += [(m, False) for m in usable(TEXT_MODELS)]
+        attempts += [(m, False) for m in usable(models or TEXT_MODELS)]
 
     errors = []
     for model, search in attempts:
@@ -473,10 +495,82 @@ def ask(history, wants_search, extra="", effort="low", max_tokens=4096):
             text = clean(r.choices[0].message.content)
             if text:
                 return text, errors
-            errors.append(model + ": खाली जवाब मिला")
+            errors.append(model + ": empty reply")
         except Exception as e:
             errors.append(model + ": " + str(e)[:300])
     return None, errors
+
+
+def hide_thinking(pieces):
+    """Pass text pieces through, but drop anything between <think> and </think>."""
+    buf, inside = "", False
+    for piece in pieces:
+        buf += piece
+        while True:
+            if inside:
+                end = buf.find("</think>")
+                if end == -1:
+                    buf = buf[-8:]
+                    break
+                buf, inside = buf[end + 8:], False
+            else:
+                start = buf.find("<think>")
+                if start == -1:
+                    keep = 0
+                    for k in range(min(len(buf), 6), 0, -1):
+                        if "<think>".startswith(buf[-k:]):
+                            keep = k
+                            break
+                    out, buf = buf[:len(buf) - keep], buf[len(buf) - keep:]
+                    if out:
+                        yield out
+                    break
+                if start:
+                    yield buf[:start]
+                buf, inside = buf[start + 7:], True
+    if buf and not inside and not "<think>".startswith(buf):
+        yield buf
+
+
+def stream_answer(msgs, models, effort, max_tokens, errors):
+    """Give the answer piece by piece, so it shows up while it is being written.
+    If a model fails before it starts, the next model is tried."""
+    for model in models:
+        started = False
+        try:
+            kwargs = {"model": model, "messages": msgs, "stream": True,
+                      "max_completion_tokens": max_tokens}
+            if model.startswith("openai/gpt-oss"):
+                kwargs["reasoning_effort"] = effort
+            stream = client.chat.completions.create(**kwargs)
+
+            def raw_pieces(stream=stream):
+                for chunk in stream:
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        yield chunk.choices[0].delta.content
+
+            for piece in hide_thinking(raw_pieces()):
+                started = True
+                yield piece
+            if started:
+                return
+            errors.append(model + ": empty reply")
+        except Exception as e:
+            errors.append(model + ": " + str(e)[:300])
+            if started:
+                return
+
+
+def failure_message(errors):
+    """A friendly sentence for when no model could answer."""
+    joined = " ".join(errors).lower()
+    if "429" in joined or "rate limit" in joined or "rate_limit" in joined:
+        m = re.search(r"try again in ((?:\d+h)?(?:\d+m)?(?:[\d.]+s)?)", joined)
+        wait = " in about " + m.group(1) if m and m.group(1) else " in a few minutes"
+        if "per day" in joined or "tpd" in joined or "rpd" in joined:
+            return "Today's free AI limit is used up. Please try again" + wait + "."
+        return "Gyan AI is very busy right now. Please try again" + wait + "."
+    return "The AI cannot answer right now. Please try again in a little while."
 
 
 # ===================== Code files and photo making =====================
@@ -589,12 +683,10 @@ div.stButton > button:hover, div.stDownloadButton > button:hover,
 [data-testid="stSidebar"] div.stButton > button,
 [data-testid="stSidebar"] div.stDownloadButton > button {width: 100%;}
 [class*="st-key-sg"] button {
-    width: 100%;
-    height: auto;
-    min-height: 4.2rem;
+    min-height: 3.6rem;
     text-align: left;
     line-height: 1.4;
-    padding: 0.9rem 1.1rem;
+    padding: 0.8rem 1.1rem;
     border-radius: 16px;
 }
 </style>
@@ -603,9 +695,9 @@ div.stButton > button:hover, div.stDownloadButton > button:hover,
 )
 
 try:
-    client = Groq(api_key=st.secrets["GROQ_API_KEY"])
+    client = Groq(api_key=st.secrets["GROQ_API_KEY"], max_retries=0, timeout=60)
 except Exception:
-    st.error("GROQ_API_KEY नहीं मिली। Streamlit की Settings → Secrets में अपनी Key डालें।")
+    st.error("GROQ_API_KEY was not found. Add your key in Streamlit: Settings -> Secrets.")
     st.stop()
 
 
@@ -616,12 +708,58 @@ def pollinations_key():
         return ""
 
 
+def auth_enabled():
+    """True when the [auth] secrets (Login with Google) have been added."""
+    try:
+        return "auth" in st.secrets
+    except Exception:
+        return False
+
+
+def current_user():
+    """Returns (name, email) when someone is logged in, otherwise None."""
+    try:
+        u = st.user
+        if getattr(u, "is_logged_in", False):
+            return (getattr(u, "name", "") or "", getattr(u, "email", "") or "")
+    except Exception:
+        pass
+    return None
+
+
+def account_bar():
+    """Log in / Log out at the top right of the page."""
+    if not auth_enabled():
+        return
+    user = current_user()
+    _, right = st.columns([3, 1.6])
+    with right:
+        if user is None:
+            st.button("🔐 Log in", key="login_btn", on_click=st.login)
+        else:
+            name, email = user
+            first = (name.split() or [email.split("@")[0] or "Account"])[0]
+            with st.popover("👤 " + first):
+                st.markdown("**" + (name or "Signed in") + "**")
+                if email:
+                    st.caption(email)
+                st.button("Log out", key="logout_btn", on_click=st.logout)
+
+
 def field(value, name):
     """Read a field from the chat box value (works for dict-like or plain values)."""
     try:
         return value[name]
     except Exception:
         return getattr(value, name, None)
+
+
+def wide_button(label, **kwargs):
+    """A button as wide as its column (works on old and new Streamlit versions)."""
+    try:
+        return st.button(label, width="stretch", **kwargs)
+    except TypeError:
+        return st.button(label, **kwargs)
 
 
 def logo_html(size):
@@ -646,7 +784,7 @@ def show_message(idx, m):
             if m.get("image"):
                 st.image(m["image"], width=420)
                 st.download_button(
-                    "⬇️ फ़ोटो डाउनलोड",
+                    "⬇️ Download photo",
                     data=m["image"],
                     file_name="gyan-ai-photo.jpg",
                     mime="image/jpeg",
@@ -655,21 +793,21 @@ def show_message(idx, m):
                 )
                 return
             code, ext = extract_code(m["text"])
-            c1, c2, c3, _ = st.columns([1.3, 1.5, 1.6, 2.6])
-            if c1.button("🔊 सुनें", key="tts" + str(idx)):
-                with st.spinner("आवाज़ बना रहा हूँ..."):
+            c1, c2, c3, _ = st.columns([1.2, 1.2, 1.6, 2.4])
+            if c1.button("🔊 Listen", key="tts" + str(idx)):
+                with st.spinner("Making the voice..."):
                     st.session_state.speech[idx] = make_speech(m["text"])
             c2.download_button(
-                "⬇️ Word में",
+                "⬇️ Word",
                 data=reply_to_docx(m["text"]),
-                file_name="gyan-ai-jawab.docx",
+                file_name="gyan-ai-answer.docx",
                 mime=DOCX_MIME,
                 key="dl" + str(idx),
                 on_click="ignore",
             )
             if code:
                 c3.download_button(
-                    "⬇️ कोड फ़ाइल",
+                    "⬇️ Code file",
                     data=code,
                     file_name="gyan-ai-code." + ext,
                     mime="text/plain",
@@ -681,7 +819,7 @@ def show_message(idx, m):
                 if audio:
                     st.audio(audio, format="audio/mp3")
                 else:
-                    st.caption("आवाज़ नहीं बन पाई, कृपया बाद में कोशिश करें। (" + err + ")")
+                    st.caption("Could not make the voice. Please try again later. (" + err + ")")
         return
     with st.chat_message("user"):
         st.markdown(m["text"])
@@ -690,32 +828,30 @@ def show_message(idx, m):
         if m.get("docs"):
             st.caption("📎 " + ", ".join(n for n, _ in m["docs"]))
         if m.get("voice"):
-            st.caption("🎤 बोलकर पूछा गया")
+            st.caption("🎤 Asked by voice")
         for n in m.get("notes", []):
             st.caption("⚠️ " + n)
 
 
 def welcome():
-    """The first screen: logo, greeting and suggestion buttons."""
+    """The first screen: logo, greeting and (optionally) suggestion buttons."""
+    user = current_user()
+    greeting = GREETING
+    if user and user[0].split():
+        greeting = GREETING_NAMED.format(name=user[0].split()[0])
     st.markdown(logo_html(96), unsafe_allow_html=True)
     st.markdown(
-        '<h1 style="text-align:center;font-size:2rem;font-weight:700;margin:0.8rem 0 0.2rem;">'
-        "नमस्ते! Hello! 👋<br>मैं " + APP_NAME + " हूँ</h1>"
-        '<p style="text-align:center;opacity:0.7;margin-bottom:1.6rem;">' + TAGLINE + "</p>",
+        '<h1 style="text-align:center;font-size:2rem;font-weight:700;margin:0.8rem 0 1.6rem;">'
+        + greeting + "</h1>",
         unsafe_allow_html=True,
     )
-    cols = st.columns(2)
-    for i, text in enumerate(SUGGESTIONS):
-        if cols[i % 2].button(text, key="sg" + str(i)):
-            st.session_state.pending = text
-            st.rerun()
-    st.markdown(
-        '<p style="text-align:center;opacity:0.6;font-size:0.9rem;margin-top:1rem;">'
-        "➕ फ़ोटो, फ़ाइल, कैमरा, मोड &nbsp;·&nbsp; 🎤 बोलकर पूछें &nbsp;·&nbsp; Hindi + English</p>"
-        '<p style="text-align:center;opacity:0.5;font-size:0.85rem;margin-top:2rem;">'
-        + MADE_BY + "</p>",
-        unsafe_allow_html=True,
-    )
+    if SHOW_SUGGESTIONS:
+        cols = st.columns(2)
+        for i, text in enumerate(SUGGESTIONS):
+            with cols[i % 2]:
+                if wide_button(text, key="sg" + str(i)):
+                    st.session_state.pending = text
+                    st.rerun()
 
 
 def plus_menu():
@@ -724,29 +860,30 @@ def plus_menu():
     count = len(st.session_state.get("up" + str(n)) or [])
     if st.session_state.get("cam" + str(n)) is not None:
         count += 1
-    label = "➕ जोड़ें / Add" + (" (" + str(count) + ")" if count else "")
-    left, right = st.columns([1.6, 3])
+    label = "➕ Add" + (" (" + str(count) + ")" if count else "")
+    left, right = st.columns([1.2, 3])
     with left.popover(label):
-        st.markdown("**📎 फ़ोटो, फ़ाइल, डॉक्यूमेंट या ऑडियो / Photo, file, document, audio**")
+        st.markdown("**📎 Photo, file, document or audio**")
         st.file_uploader(
-            "फ़ाइलें चुनें",
+            "Choose files",
             accept_multiple_files=True,
             type=FILE_TYPES,
             key="up" + str(n),
             label_visibility="collapsed",
         )
-        if st.toggle("📷 कैमरे से फ़ोटो लें / Use camera", key="camtoggle"):
-            st.camera_input("कैमरा", key="cam" + str(n), label_visibility="collapsed")
-        st.markdown("**🧭 मोड / Mode**")
+        if st.toggle("📷 Use camera", key="camtoggle"):
+            st.camera_input("Camera", key="cam" + str(n), label_visibility="collapsed")
+        st.markdown("**Mode**")
         options = list(MODE_NOTES.keys())
         chosen = st.radio(
-            "मोड",
+            "Mode",
             options,
             index=options.index(st.session_state.mode_saved),
             label_visibility="collapsed",
         )
         st.session_state.mode_saved = chosen
-    right.caption("मोड / Mode: " + st.session_state.mode_saved)
+    if st.session_state.mode_saved != CHAT_MODE:
+        right.caption("Mode: " + st.session_state.mode_saved)
 
 
 # ------------------------------- Saved state -------------------------------
@@ -767,7 +904,7 @@ with st.sidebar:
     if HAS_LOGO:
         st.image(LOGO_FILE, width=64)
     st.markdown("### " + APP_NAME)
-    if st.button("➕ नई चैट / New chat"):
+    if st.button("➕ New chat"):
         st.session_state.messages = []
         st.session_state.pending = None
         st.session_state.speech = {}
@@ -775,27 +912,39 @@ with st.sidebar:
         st.rerun()
     if any(not m.get("error") for m in st.session_state.messages):
         st.download_button(
-            "⬇️ पूरी चैट (Word)",
-            data=chat_to_docx(st.session_state.messages),
+            "⬇️ Whole chat (Word)",
+            data=chat_to_docx(tuple((m["role"], m["text"]) for m in st.session_state.messages if not m.get("error"))),
             file_name="gyan-ai-chat.docx",
             mime=DOCX_MIME,
             on_click="ignore",
         )
-    voice_label = st.selectbox("🎤 बोलने की भाषा / Voice language", list(VOICE_LANGUAGES.keys()))
-    if st.button("🔧 कनेक्शन जाँच / Check connection"):
+    voice_label = st.selectbox("🎤 Voice language", list(VOICE_LANGUAGES.keys()))
+    if st.button("🔧 Check connection"):
         available_models.clear()
         try:
             ids = sorted(m.id for m in client.models.list().data)
-            st.success("Key सही है। उपलब्ध मॉडल: " + str(len(ids)))
+            st.success("Your key works. Models available: " + str(len(ids)))
             st.code("\n".join(ids))
         except Exception as e:
-            st.error("Groq से जुड़ नहीं पाया: " + str(e)[:300])
-    st.caption("AI से मिली जानकारी (फ़ीस, तारीख़, नियम) एक बार ज़रूर जाँच लें। / Please double-check important facts.")
+            st.error("Could not connect to Groq: " + str(e)[:300])
+    st.caption("AI can make mistakes. Please double-check important facts.")
     st.caption(MADE_BY)
+
+# ------------------------------ Login ------------------------------
+account_bar()
+if REQUIRE_LOGIN and auth_enabled() and current_user() is None:
+    st.markdown(logo_html(96), unsafe_allow_html=True)
+    st.markdown(
+        '<h1 style="text-align:center;font-size:2rem;font-weight:700;margin:0.8rem 0 1rem;">'
+        + GREETING + "</h1>",
+        unsafe_allow_html=True,
+    )
+    st.info("Please log in to use " + APP_NAME + ".")
+    st.stop()
 
 # ------------------------------ Read the new message ------------------------------
 value = st.chat_input(
-    "सवाल लिखें या बोलें / Ask anything",
+    "Ask anything - type or speak",
     accept_audio=True,
 )
 text, audio = "", None
@@ -822,7 +971,7 @@ if st.session_state.pending:
 voice_error = ""
 used_voice = False
 if audio is not None:
-    with st.spinner("आपकी आवाज़ सुन रहा हूँ..."):
+    with st.spinner("Listening to your voice..."):
         spoken, voice_error = transcribe(audio.getvalue(), VOICE_LANGUAGES[voice_label])
     if spoken:
         text = (text + " " + spoken).strip()
@@ -832,13 +981,13 @@ new_message = False
 if text or files:
     images, docs, notes = [], [], []
     if files:
-        with st.spinner("फ़ाइल पढ़ रहा हूँ..."):
+        with st.spinner("Reading your files..."):
             images, docs, notes = process_files(files)
     if not text:
         if images:
-            text = "इस फ़ोटो को देखकर बताओ कि इसमें क्या है और क्या करना चाहिए।"
+            text = "Look at this photo and tell me what it shows and what I should do."
         else:
-            text = "इस फ़ाइल के बारे में बताओ और उसका सार दो।"
+            text = "Tell me about this file and give me a short summary."
     st.session_state.messages.append(
         {"role": "user", "text": text, "images": images, "docs": docs,
          "notes": notes, "voice": used_voice}
@@ -853,7 +1002,7 @@ else:
         show_message(idx, m)
 
 if voice_error and not new_message:
-    st.warning("आपकी आवाज़ समझ नहीं आई, कृपया फिर बोलें। (" + voice_error + ")")
+    st.warning("I could not understand your voice. Please try again. (" + voice_error + ")")
 
 # ------------------------------ Get the answer ------------------------------
 if new_message:
@@ -862,28 +1011,29 @@ if new_message:
     has_attachment = bool(last["images"] or last["docs"])
     reply = {"role": "assistant", "text": "", "error": False}
     errors = []
+    shown = False
     with st.chat_message("assistant", avatar=LOGO):
         if mode == IMAGE_MODE and not has_attachment:
             if st.session_state.generated >= MAX_GENERATED:
-                reply["text"] = "इस चैट में फ़ोटो की सीमा पूरी हो गई है। कृपया नई चैट शुरू करें।"
+                reply["text"] = "You have reached the photo limit for this chat. Please start a new chat."
                 reply["error"] = True
             else:
-                with st.spinner("फ़ोटो बना रहा हूँ... (आधा मिनट तक लग सकता है)"):
+                with st.spinner("Making your photo... (it can take up to half a minute)"):
                     eng = make_image_prompt(last["text"])
                     if not eng:
-                        reply["text"] = "अभी फ़ोटो का विवरण नहीं बन पाया, कृपया फिर कोशिश करें।"
+                        reply["text"] = "I could not prepare the photo description. Please try again."
                         reply["error"] = True
                     elif eng.strip().upper().startswith("REFUSE"):
-                        reply["text"] = "माफ़ कीजिए, ऐसी फ़ोटो मैं नहीं बना सकता। कोई और विषय बताइए।"
+                        reply["text"] = "Sorry, I can't make that kind of picture. Please try another idea."
                         reply["error"] = True
                     else:
                         img, err = generate_image(eng, pollinations_key())
                         if img:
-                            reply["text"] = "यह रही आपकी फ़ोटो। / Here is your photo.\n\n*" + eng + "*"
+                            reply["text"] = "Here is your photo.\n\n*" + eng + "*"
                             reply["image"] = img
                             st.session_state.generated += 1
                         else:
-                            reply["text"] = "अभी फ़ोटो नहीं बन पाई। कृपया थोड़ी देर बाद फिर कोशिश करें।"
+                            reply["text"] = "I could not make the photo right now. Please try again later."
                             reply["error"] = True
                             errors = [err]
         else:
@@ -893,24 +1043,39 @@ if new_message:
                 and any(w in last["text"].lower() for w in FRESH_WORDS)
             )
             coding = mode == CODE_MODE
-            with st.spinner("सोच रहा हूँ... / Thinking..."):
-                answer, errors = ask(
-                    st.session_state.messages,
-                    wants_search,
-                    extra=MODE_NOTES.get(mode, ""),
-                    effort="medium" if coding else "low",
-                    max_tokens=8192 if coding else 4096,
-                )
+            extra = MODE_NOTES.get(mode, "")
+            models = CODE_MODELS if coding else TEXT_MODELS
+            effort = "medium" if coding else "low"
+            max_tokens = CODE_MAX_TOKENS if coding else CHAT_MAX_TOKENS
+            answer = None
+            if wants_search:
+                with st.spinner("Searching the internet..."):
+                    answer, errors = ask(st.session_state.messages, True, extra,
+                                         effort, max_tokens, models)
+            else:
+                msgs, use_vision = build_messages(st.session_state.messages, extra)
+                chosen = usable(VISION_MODELS) if use_vision else usable(models)
+                pieces = stream_answer(msgs, chosen, effort, max_tokens, errors)
+                with st.spinner("Thinking..."):
+                    first = next(pieces, None)
+                if first is not None:
+                    def chained(first=first, pieces=pieces):
+                        yield first
+                        yield from pieces
+
+                    answer = st.write_stream(chained())
+                    shown = True
             if answer is None:
-                reply["text"] = "अभी AI जवाब नहीं दे पा रहा है। कृपया थोड़ी देर बाद फिर कोशिश करें।"
+                reply["text"] = failure_message(errors)
                 reply["error"] = True
             else:
-                reply["text"] = answer
-        st.markdown(reply["text"])
+                reply["text"] = clean(str(answer)) or str(answer)
+        if not shown:
+            st.markdown(reply["text"])
         if reply.get("image"):
             st.image(reply["image"], width=420)
         if reply["error"] and errors:
-            with st.expander("तकनीकी जानकारी / Technical details"):
+            with st.expander("Technical details"):
                 st.code("\n".join(errors))
     st.session_state.messages.append(reply)
     if not reply["error"]:
