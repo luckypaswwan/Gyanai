@@ -38,10 +38,10 @@ ALWAYS_ENGLISH = True
 # Show the four suggestion buttons on the first screen.
 SHOW_SUGGESTIONS = True
 SUGGESTIONS = [
-    "Explain photosynthesis to a class 8 student",
-    "Write a leave application for my school",
-    "Teach me how to build a calculator in Python",
-    "What is in the news today?",
+    ("📘", "Explain photosynthesis to a class 8 student"),
+    ("✉️", "Write a leave application for my school"),
+    ("💻", "Teach me how to build a calculator in Python"),
+    ("📰", "What is in the news today?"),
 ]
 
 # Models are tried in this order. If one fails, the next one is used.
@@ -83,10 +83,10 @@ FRESH_WORDS = [
 VOICE_LANGUAGES = {"Auto-detect": None, "English": "en", "Hindi": "hi"}
 
 CHAT_MODE = "💬 Chat"
-CODE_MODE = "💻 Coding"
-STUDY_MODE = "📚 Study"
-WRITE_MODE = "✍️ Writing"
-IMAGE_MODE = "🎨 Make a photo"
+CODE_MODE = "💻 Write code"
+STUDY_MODE = "📚 Study and learn"
+WRITE_MODE = "✍️ Write a letter or essay"
+IMAGE_MODE = "🎨 Create an image"
 MODE_NOTES = {
     CHAT_MODE: "",
     CODE_MODE: (
@@ -818,32 +818,93 @@ st.markdown(
 html, body, .stApp, .stMarkdown, p, li, h1, h2, h3, textarea, button p {
     font-family: 'Hind', sans-serif;
 }
+.stApp {
+    background-image: radial-gradient(900px 380px at 50% -8%, rgba(245, 158, 11, 0.13), transparent 70%);
+}
 #MainMenu, footer {visibility: hidden;}
 [data-testid="stToolbar"], [data-testid="stDecoration"] {display: none;}
 header[data-testid="stHeader"] {background: transparent;}
-.block-container {max-width: 760px; padding-top: 2rem; padding-bottom: 7rem;}
-[data-testid="stChatInput"] {border-radius: 26px;}
-[data-testid="stChatMessage"] {background: transparent; padding: 0.5rem 0;}
-div.stButton > button, div.stDownloadButton > button, [data-testid="stPopover"] > button {
-    min-height: 2.2rem;
-    padding: 0.2rem 0.9rem;
-    border-radius: 999px;
-    border: 1px solid rgba(128, 128, 128, 0.35);
-    background: transparent;
+.block-container {max-width: 760px; padding-top: 2rem; padding-bottom: 9rem;}
+
+/* ---- greeting ---- */
+.hello {
+    text-align: center; font-size: 2.1rem; font-weight: 700; margin: 0.9rem 0 1.8rem; line-height: 1.25;
+    background: linear-gradient(90deg, #3B5BDB, #F08C00);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-div.stButton > button:hover, div.stDownloadButton > button:hover,
-[data-testid="stPopover"] > button:hover {
-    border-color: #F59E0B;
-    color: #F59E0B;
+
+/* ---- all buttons: soft pills ---- */
+div.stButton > button, div.stDownloadButton > button {
+    min-height: 2.2rem; padding: 0.2rem 0.9rem; border-radius: 999px;
+    border: 1px solid rgba(128, 128, 128, 0.35); background: transparent;
+    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+div.stButton > button:hover, div.stDownloadButton > button:hover {
+    border-color: #F59E0B; color: #F59E0B;
 }
 [data-testid="stSidebar"] div.stButton > button,
 [data-testid="stSidebar"] div.stDownloadButton > button {width: 100%;}
-[class*="st-key-sg"] button {
-    min-height: 3.6rem;
-    text-align: left;
-    line-height: 1.4;
-    padding: 0.8rem 1.1rem;
-    border-radius: 16px;
+
+/* ---- suggestion cards ---- */
+div[class*="st-key-sg"] div.stButton > button {
+    width: 100%; min-height: 4.1rem; border-radius: 16px; padding: 0.8rem 1.1rem;
+    justify-content: flex-start; text-align: left; line-height: 1.4;
+    background: rgba(128, 128, 128, 0.06);
+}
+div[class*="st-key-sg"] div.stButton > button:hover {
+    transform: translateY(-2px); box-shadow: 0 6px 18px rgba(245, 158, 11, 0.18);
+    background: rgba(245, 158, 11, 0.07);
+}
+div[class*="st-key-sg"] div.stButton > button > div {width: 100%; justify-content: flex-start;}
+div[class*="st-key-sg"] div.stButton > button p {
+    text-align: left; white-space: normal; overflow: visible; text-overflow: clip;
+}
+
+/* ---- the + button sits inside the chat box, like ChatGPT ---- */
+div[class*="st-key-plusmenu"] {
+    position: fixed; bottom: 67px; left: max(28px, calc(50vw - 340px)); z-index: 1000; width: auto;
+}
+div[class*="st-key-plusmenu"] button[data-testid="stPopoverButton"] {
+    width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; border: none;
+    background: rgba(128, 128, 128, 0.16); justify-content: center;
+}
+div[class*="st-key-plusmenu"] button[data-testid="stPopoverButton"]:hover {background: rgba(245, 158, 11, 0.25);}
+div[class*="st-key-plusmenu"] button[data-testid="stPopoverButton"] [aria-hidden="true"] {display: none;}
+div[class*="st-key-plusmenu"] button[data-testid="stPopoverButton"] p {font-size: 1.5rem; line-height: 1; margin: 0;}
+[data-testid="stChatInputTextArea"] {padding-left: 2.6rem !important;}
+[data-testid="stChatInput"] {border-radius: 26px;}
+
+/* ---- the + menu list ---- */
+[data-testid="stPopoverBody"] {min-width: 18rem; border-radius: 16px;}
+.menu-head {font-size: 0.78rem; font-weight: 600; opacity: 0.6; letter-spacing: 0.03em;
+            text-transform: uppercase; margin: 0.2rem 0 0.3rem;}
+div[class*="st-key-mode_"] div.stButton > button {
+    width: 100%; justify-content: flex-start; text-align: left; border: none; border-radius: 10px;
+    min-height: 2.5rem; padding: 0.45rem 0.8rem;
+}
+div[class*="st-key-mode_"] div.stButton > button:hover {background: rgba(128, 128, 128, 0.14); color: inherit;}
+div[class*="st-key-mode_"] div.stButton > button > div {width: 100%; justify-content: flex-start;}
+div[class*="st-key-mode_"] div.stButton > button p {text-align: left; white-space: normal;}
+[data-testid="stPopoverBody"] [data-testid="stVerticalBlock"] {gap: 0.35rem;}
+[data-testid="stFileUploaderDropzoneInstructions"] {display: none;}
+[data-testid="stFileUploaderDropzone"] {padding: 0; border: none; background: transparent;}
+[data-testid="stFileUploaderDropzone"] button {
+    width: 100%; justify-content: flex-start; border: none; border-radius: 10px;
+    background: transparent; font-size: 0; padding: 0.55rem 0.8rem;
+}
+[data-testid="stFileUploaderDropzone"] button:hover {background: rgba(128, 128, 128, 0.14);}
+[data-testid="stFileUploaderDropzone"] button::after {
+    content: "📎  Add photos and files"; font-size: 1rem; color: inherit;
+}
+[data-testid="stFileUploaderDropzone"] button * {display: none;}
+
+/* ---- chat messages ---- */
+[data-testid="stChatMessage"] {background: transparent; padding: 0.5rem 0;}
+[data-testid="stChatMessageAvatarUser"] {background-color: #1B2C6B !important;}
+
+/* ---- warm accent instead of the default red ---- */
+[data-testid="stChatInput"]:focus-within, [data-testid="stChatInput"] > div:focus-within {
+    border-color: #F59E0B !important; box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.55) !important;
 }
 </style>
 """,
@@ -997,49 +1058,47 @@ def welcome():
         greeting = GREETING_NAMED.format(name=user[0].split()[0])
     st.markdown(logo_html(96), unsafe_allow_html=True)
     st.markdown(
-        '<h1 style="text-align:center;font-size:2rem;font-weight:700;margin:0.8rem 0 1.6rem;">'
-        + greeting + "</h1>",
+        '<div class="hello">' + greeting + "</div>",
         unsafe_allow_html=True,
     )
     if SHOW_SUGGESTIONS:
         cols = st.columns(2)
-        for i, text in enumerate(SUGGESTIONS):
+        for i, (icon, text) in enumerate(SUGGESTIONS):
             with cols[i % 2]:
-                if wide_button(text, key="sg" + str(i)):
+                if wide_button(icon + "  " + text, key="sg" + str(i)):
                     st.session_state.pending = text
                     st.rerun()
 
 
 def plus_menu():
-    """The ➕ button: add photos / files / camera and choose a mode."""
+    """The + button inside the chat box: a list with files, camera and modes (like ChatGPT)."""
     n = st.session_state.attach_n
     count = len(st.session_state.get("up" + str(n)) or [])
     if st.session_state.get("cam" + str(n)) is not None:
         count += 1
-    label = "➕ Add" + (" (" + str(count) + ")" if count else "")
-    left, right = st.columns([1.2, 3])
-    with left.popover(label):
-        st.markdown("**📎 Photo, file, document or audio**")
+    with st.popover("+", key="plusmenu"):
+        st.markdown('<div class="menu-head">Add to chat</div>', unsafe_allow_html=True)
         st.file_uploader(
-            "Choose files",
+            "Add photos and files",
             accept_multiple_files=True,
             type=FILE_TYPES,
             key="up" + str(n),
             label_visibility="collapsed",
         )
-        if st.toggle("📷 Use camera", key="camtoggle"):
+        if st.toggle("📷  Take a photo", key="camtoggle"):
             st.camera_input("Camera", key="cam" + str(n), label_visibility="collapsed")
-        st.markdown("**Mode**")
-        options = list(MODE_NOTES.keys())
-        chosen = st.radio(
-            "Mode",
-            options,
-            index=options.index(st.session_state.mode_saved),
-            label_visibility="collapsed",
-        )
-        st.session_state.mode_saved = chosen
+        st.markdown('<div class="menu-head">Choose a mode</div>', unsafe_allow_html=True)
+        for i, name in enumerate(MODE_NOTES):
+            mark = "✓  " if name == st.session_state.mode_saved else "\u2003  "
+            if st.button(mark + name, key="mode_" + str(i)):
+                st.session_state.mode_saved = name
+                st.rerun()
     if st.session_state.mode_saved != CHAT_MODE:
-        right.caption("Mode: " + st.session_state.mode_saved)
+        if st.button("✕  " + st.session_state.mode_saved, key="clear_mode"):
+            st.session_state.mode_saved = CHAT_MODE
+            st.rerun()
+    if count:
+        st.caption("📎 " + str(count) + " attached - now type your question and send")
 
 
 # ------------------------------- Saved state -------------------------------
@@ -1092,8 +1151,7 @@ account_bar()
 if REQUIRE_LOGIN and auth_enabled() and current_user() is None:
     st.markdown(logo_html(96), unsafe_allow_html=True)
     st.markdown(
-        '<h1 style="text-align:center;font-size:2rem;font-weight:700;margin:0.8rem 0 1rem;">'
-        + GREETING + "</h1>",
+        '<div class="hello">' + GREETING + "</div>",
         unsafe_allow_html=True,
     )
     st.info("Please log in to use " + APP_NAME + ".")
