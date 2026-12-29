@@ -886,6 +886,9 @@ div[class*="st-key-mode_"] div.stButton > button:hover {background: rgba(128, 12
 div[class*="st-key-mode_"] div.stButton > button > div {width: 100%; justify-content: flex-start;}
 div[class*="st-key-mode_"] div.stButton > button p {text-align: left; white-space: normal;}
 [data-testid="stPopoverBody"] [data-testid="stVerticalBlock"] {gap: 0.35rem;}
+[data-testid="stPopoverBody"] [data-testid="stExpander"] details {border: none; border-radius: 10px;}
+[data-testid="stPopoverBody"] [data-testid="stExpander"] summary {padding: 0.45rem 0.8rem; min-height: 2.5rem;}
+[data-testid="stPopoverBody"] [data-testid="stExpander"] summary:hover {background: rgba(128, 128, 128, 0.14);}
 [data-testid="stFileUploaderDropzoneInstructions"] {display: none;}
 [data-testid="stFileUploaderDropzone"] {padding: 0; border: none; background: transparent;}
 [data-testid="stFileUploaderDropzone"] button {
@@ -1070,6 +1073,23 @@ def welcome():
                     st.rerun()
 
 
+INSTALL_HELP = (
+    "**Android (Chrome):** tap the three dots (top right), then **Add to Home screen** "
+    "(or **Install app**), then **Add**.\n\n"
+    "**iPhone (Safari):** tap the Share button, then **Add to Home Screen**.\n\n"
+    "**Computer (Chrome or Edge):** click the install icon at the right end of the address bar, "
+    "or open the three dots, then **Save and share**, then **Install page as app**."
+)
+
+
+def reset_chat():
+    """Start a fresh chat."""
+    st.session_state.messages = []
+    st.session_state.pending = None
+    st.session_state.speech = {}
+    st.session_state.generated = 0
+
+
 def plus_menu():
     """The + button inside the chat box: a list with files, camera and modes (like ChatGPT)."""
     n = st.session_state.attach_n
@@ -1093,6 +1113,12 @@ def plus_menu():
             if st.button(mark + name, key="mode_" + str(i)):
                 st.session_state.mode_saved = name
                 st.rerun()
+        st.markdown('<div class="menu-head">More</div>', unsafe_allow_html=True)
+        if st.button("\u2003  ➕ New chat", key="mode_new"):
+            reset_chat()
+            st.rerun()
+        with st.expander("📲  Install this app"):
+            st.markdown(INSTALL_HELP)
     if st.session_state.mode_saved != CHAT_MODE:
         if st.button("✕  " + st.session_state.mode_saved, key="clear_mode"):
             st.session_state.mode_saved = CHAT_MODE
@@ -1120,10 +1146,7 @@ with st.sidebar:
         st.image(LOGO_FILE, width=64)
     st.markdown("### " + APP_NAME)
     if st.button("➕ New chat"):
-        st.session_state.messages = []
-        st.session_state.pending = None
-        st.session_state.speech = {}
-        st.session_state.generated = 0
+        reset_chat()
         st.rerun()
     if any(not m.get("error") for m in st.session_state.messages):
         st.download_button(
@@ -1142,6 +1165,7 @@ with st.sidebar:
             st.code("\n".join(ids))
         except Exception as e:
             st.error("Could not connect to Groq: " + str(e)[:300])
+    st.caption("Login: " + ("on" if auth_enabled() else "off (add [auth] in Streamlit Secrets)"))
     st.caption("Backup AI: " + ("on" if alt_client() is not None else "off"))
     st.caption("AI can make mistakes. Please double-check important facts.")
     st.caption(MADE_BY)
