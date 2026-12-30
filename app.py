@@ -1340,3 +1340,19 @@ plus_menu()
 st.stop()
 
 # ===================== END OF app.py (do not write anything below) =====================
+# ----- ऐप इंस्टॉल सेक्शन -----
+import streamlit as st
+
+APP_LINK = "https://YOUR-APP-LINK.streamlit.app"  # यहाँ अपना लिंक डालें
+
+with st.sidebar:
+    with st.expander("📲 Install Gyan AI"):
+        st.markdown("""
+**Android (Chrome):** tap ⋮ → **Add to Home screen** (or **Install app**) → **Add**
+
+**iPhone (Safari):** tap **Share** → **Add to Home Screen**
+
+**Computer (Chrome/Edge):** click the install icon in the address bar, or ⋮ → **Save and share** → **Install page as app**
+""")
+        st.caption("Share this link:")
+        st.code(APP_LINK, language=None)
