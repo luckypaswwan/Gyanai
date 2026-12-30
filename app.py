@@ -1356,3 +1356,4 @@ with st.sidebar:
 """)
         st.caption("Share this link:")
         st.code(APP_LINK, language=None)
+"https://gyanai.streamlit.app"
