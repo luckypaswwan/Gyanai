@@ -1343,10 +1343,10 @@ st.stop()
 # ----- ऐप इंस्टॉल सेक्शन -----
 import streamlit as st
 
-APP_LINK = "https://YOUR-APP-LINK.streamlit.app"  # यहाँ अपना लिंक डालें
+APP_LINK = "https://YOUR-APP-LINK.https://gyanai.streamlit.app/"  # यहाँ अपना लिंक डालें
 
-with st.sidebar:
-    with st.expander("📲 Install Gyan AI"):
+if True:
+    with st.expander("📲 Install Gyan AI", expanded=True):
         st.markdown("""
 **Android (Chrome):** tap ⋮ → **Add to Home screen** (or **Install app**) → **Add**
 
